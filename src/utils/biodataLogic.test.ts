@@ -1,0 +1,157 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  calculateAgeFromDob,
+  calculateBiodataCompletion,
+  validateBiodataStep,
+  parseHeightToInches,
+  formatHeightFromInches,
+  filterAndSortProfiles,
+  DEFAULT_FILTERS,
+} from './biodataLogic';
+import type { BiodataProfile } from '../types/matrimonial';
+
+test('calculateAgeFromDob computes exact age across birthday boundaries', () => {
+  const ref = new Date(2026, 10, 26); // Nov 26, 2026
+  assert.equal(calculateAgeFromDob('1998-11-26', ref), 28);
+  assert.equal(calculateAgeFromDob('1998-11-27', ref), 27);
+  assert.equal(calculateAgeFromDob('1995-03-15', ref), 31);
+  assert.equal(calculateAgeFromDob('', ref), 0);
+});
+
+test('height parsing and formatting roundtrip cleanly', () => {
+  assert.equal(parseHeightToInches(`5'6"`), 66);
+  assert.equal(parseHeightToInches(`6'1"`), 73);
+  assert.equal(formatHeightFromInches(66), `5'6"`);
+  assert.equal(formatHeightFromInches(73), `6'1"`);
+});
+
+test('calculateBiodataCompletion returns accurate percentage and missing fields', () => {
+  const empty = calculateBiodataCompletion({});
+  assert.equal(empty.percentage, 0);
+  assert.equal(empty.missingFields.length, 19);
+
+  const partial = calculateBiodataCompletion({
+    fullName: 'Ananya Sharma',
+    dob: '1998-05-12',
+    height: `5'5"`,
+    maritalStatus: 'Never Married',
+    motherTongue: 'Hindi',
+    religion: 'Hindu',
+    about: 'Architect with a deep appreciation for heritage design and classical music.',
+    hobbies: ['Classical Music', 'Architecture'],
+  });
+  assert.equal(partial.percentage, Math.round((8 / 19) * 100));
+  assert.ok(!partial.missingFields.includes('Full Name'));
+  assert.ok(partial.missingFields.includes('Profile Photograph'));
+});
+
+test('validateBiodataStep catches under-age and missing required fields', () => {
+  const step1Errs = validateBiodataStep(1, {
+    fullName: '',
+    gender: 'Groom',
+    dob: '2008-01-01',
+  });
+  assert.ok(step1Errs.fullName);
+  assert.ok(step1Errs.dob?.includes('21'));
+
+  const step7Errs = validateBiodataStep(7, { primaryPhoto: '' });
+  assert.ok(step7Errs.primaryPhoto);
+});
+
+test('filterAndSortProfiles filters by gender, religion, search, and sorts correctly', () => {
+  const baseProfile: BiodataProfile = {
+    id: 1,
+    userId: null,
+    isDemo: true,
+    status: 'APPROVED',
+    verified: true,
+    featured: true,
+    viewsCount: 120,
+    completionPct: 100,
+    hideContact: true,
+    photoVisibility: 'PUBLIC',
+    fullName: 'Ananya Deshmukh',
+    gender: 'Bride',
+    dob: '1998-04-12',
+    age: 28,
+    height: `5'5"`,
+    heightInches: 65,
+    maritalStatus: 'Never Married',
+    motherTongue: 'Marathi',
+    managedBy: 'Self',
+    religion: 'Hindu',
+    community: 'Maratha',
+    about: 'Urban conservation architect based in Mumbai.',
+    personality: 'Warm, grounded',
+    hobbies: ['Sketching'],
+    education: 'M.Arch, CEPT',
+    college: 'CEPT University',
+    occupation: 'Principal Architect',
+    company: 'Studio Heritage',
+    annualIncome: '₹35L – ₹50L',
+    workLocation: 'Mumbai',
+    fatherName: 'Rajesh Deshmukh',
+    fatherOccupation: 'Surgeon',
+    motherName: 'Kavita Deshmukh',
+    motherOccupation: 'Professor',
+    brothers: 1,
+    sisters: 0,
+    familyType: 'Nuclear',
+    familyValues: 'Moderate',
+    familyLocation: 'Pune',
+    diet: 'Vegetarian',
+    smoking: 'No',
+    drinking: 'Never',
+    languagesKnown: ['English', 'Marathi', 'Hindi'],
+    prefAgeMin: 28,
+    prefAgeMax: 33,
+    prefHeightMin: `5'9"`,
+    prefHeightMax: `6'3"`,
+    prefEducation: 'Masters',
+    prefOccupation: 'Any',
+    prefLocation: 'Mumbai, Pune',
+    prefReligion: 'Hindu',
+    prefExpectations: 'Kindness and intellectual curiosity.',
+    primaryPhoto: '/photo1.jpg',
+    photos: ['/photo1.jpg'],
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  const secondProfile: BiodataProfile = {
+    ...baseProfile,
+    id: 2,
+    fullName: 'Aarav Malhotra',
+    gender: 'Groom',
+    age: 31,
+    height: `5'11"`,
+    heightInches: 71,
+    religion: 'Sikh',
+    community: 'Khatri',
+    workLocation: 'New Delhi',
+    verified: false,
+    featured: false,
+    viewsCount: 300,
+  };
+
+  const onlyBrides = filterAndSortProfiles([baseProfile, secondProfile], {
+    ...DEFAULT_FILTERS,
+    gender: 'Bride',
+  });
+  assert.equal(onlyBrides.length, 1);
+  assert.equal(onlyBrides[0].fullName, 'Ananya Deshmukh');
+
+  const searchDelhi = filterAndSortProfiles([baseProfile, secondProfile], {
+    ...DEFAULT_FILTERS,
+    search: 'Delhi',
+  });
+  assert.equal(searchDelhi.length, 1);
+  assert.equal(searchDelhi[0].fullName, 'Aarav Malhotra');
+
+  const sortedViews = filterAndSortProfiles([baseProfile, secondProfile], {
+    ...DEFAULT_FILTERS,
+    sortBy: 'views',
+  });
+  assert.equal(sortedViews[0].id, 2);
+});
