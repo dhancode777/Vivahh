@@ -3,6 +3,7 @@ import { db } from '../db';
 import { requireAdmin, type AuthedRequest } from '../auth';
 import { mapDbProfileToClient, type DbProfileRow } from '../profileMapper';
 import { DEFAULT_HOMEPAGE_CONTENT } from '../seed';
+import { isChatbotEnabled, setChatbotEnabled } from './chat';
 
 const router = express.Router();
 
@@ -464,6 +465,26 @@ router.get('/logs', requireAdmin, (_req, res) => {
       createdAt: l.created_at,
     })),
   });
+});
+
+// Admin Platform Settings (Homepage AI Chatbot On/Off)
+router.get('/settings', requireAdmin, (_req, res) => {
+  res.json({ chatbotEnabled: isChatbotEnabled() });
+});
+
+router.patch('/settings', requireAdmin, (req: AuthedRequest, res) => {
+  if (typeof req.body?.chatbotEnabled !== 'boolean') {
+    return res.status(400).json({ error: 'chatbotEnabled boolean is required.' });
+  }
+  const enabled = setChatbotEnabled(req.body.chatbotEnabled);
+  logAdminAction(
+    req.user!.id,
+    'TOGGLE_CHATBOT',
+    'SETTING',
+    'chatbot_enabled',
+    enabled ? 'Turned ON homepage AI chatbot' : 'Turned OFF homepage AI chatbot'
+  );
+  res.json({ chatbotEnabled: enabled });
 });
 
 export default router;

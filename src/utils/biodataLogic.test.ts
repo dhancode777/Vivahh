@@ -9,6 +9,7 @@ import {
   filterAndSortProfiles,
   DEFAULT_FILTERS,
 } from './biodataLogic';
+import { sanitizeChatHistory, validateChatMessage } from './chatHelpers';
 import type { BiodataProfile } from '../types/matrimonial';
 
 test('calculateAgeFromDob computes exact age across birthday boundaries', () => {
@@ -155,3 +156,43 @@ test('filterAndSortProfiles filters by gender, religion, search, and sorts corre
   });
   assert.equal(sortedViews[0].id, 2);
 });
+
+test('validateChatMessage enforces non-empty and max length bounds', () => {
+  assert.equal(validateChatMessage('   ').valid, false);
+  assert.equal(validateChatMessage(null).valid, false);
+  const ok = validateChatMessage('  How do I create a biodata?  ');
+  assert.equal(ok.valid, true);
+  assert.equal(ok.cleaned, 'How do I create a biodata?');
+  const tooLong = validateChatMessage('a'.repeat(1005));
+  assert.equal(tooLong.valid, false);
+});
+
+test('sanitizeChatHistory filters invalid entries and caps turn count', () => {
+  const mixed = [
+    { role: 'system', text: 'ignore' },
+    { role: 'user', text: '   ' },
+    ...Array.from({ length: 12 }, (_, idx) => ({
+      role: idx % 2 === 0 ? 'user' : 'model',
+      text: `Turn ${idx}`,
+    })),
+  ];
+  const sanitized = sanitizeChatHistory(mixed);
+  assert.equal(sanitized.length, 10);
+  assert.equal(sanitized[0].text, 'Turn 2');
+  assert.equal(sanitized[9].text, 'Turn 11');
+});
+
+test('parseSseBuffer handles split chunks and multiple SSE frames', async () => {
+  const { parseSseBuffer } = await import('./chatHelpers');
+  const first = parseSseBuffer('data: {"delta":"Namaste"}\n\ndata: {"del');
+  assert.equal(first.events.length, 1);
+  assert.equal(first.events[0].delta, 'Namaste');
+  assert.equal(first.remainder, 'data: {"del');
+
+  const second = parseSseBuffer(`${first.remainder}ta":" world"}\n\ndata: {"done":true}\n\n`);
+  assert.equal(second.events.length, 2);
+  assert.equal(second.events[0].delta, ' world');
+  assert.equal(second.events[1].done, true);
+  assert.equal(second.remainder, '');
+});
+

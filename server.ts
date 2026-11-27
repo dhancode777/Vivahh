@@ -12,6 +12,7 @@ import profileRoutes from './server/routes/profiles';
 import matchingRoutes from './server/routes/matching';
 import adminRoutes from './server/routes/admin';
 import publicRoutes from './server/routes/public';
+import chatRoutes from './server/routes/chat';
 
 async function startServer() {
   initializeSchema();
@@ -31,6 +32,7 @@ async function startServer() {
   // API Routes
   app.use('/api/auth', authRoutes);
   app.use('/api/public', publicRoutes);
+  app.use('/api/chat', chatRoutes);
   app.use('/api', profileRoutes);
   app.use('/api', matchingRoutes);
   app.use('/api/admin', adminRoutes);

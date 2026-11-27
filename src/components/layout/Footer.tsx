@@ -1,4 +1,4 @@
-import { Mail, MapPin, Phone } from 'lucide-react';
+import { MapPin, MessageSquare } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 
 interface FooterProps {
@@ -48,14 +48,14 @@ export function Footer({ onNavigate }: FooterProps) {
         <div className="md:col-span-4 space-y-3">
           <h4 className="font-serif text-lg font-medium text-[#E5CFA2]">{t('footer.conciergeDesk')}</h4>
           <div className="space-y-2.5 text-sm text-[#CFC7BE]">
-            <p className="flex items-center gap-2.5">
-              <Mail className="w-4 h-4 text-[#C5A46D] shrink-0" />
-              <span>concierge@vivah.com</span>
-            </p>
-            <p className="flex items-center gap-2.5">
-              <Phone className="w-4 h-4 text-[#C5A46D] shrink-0" />
-              <span>+91 (22) 4890 2100</span>
-            </p>
+            <button
+              type="button"
+              onClick={() => onNavigate('/#contact')}
+              className="flex items-center gap-2.5 hover:text-white transition-colors cursor-pointer"
+            >
+              <MessageSquare className="w-4 h-4 text-[#C5A46D] shrink-0" />
+              <span>{t('home.contactTitle')}</span>
+            </button>
             <p className="flex items-center gap-2.5">
               <MapPin className="w-4 h-4 text-[#C5A46D] shrink-0" />
               <span>Ballard Estate, Fort, Mumbai 400001</span>

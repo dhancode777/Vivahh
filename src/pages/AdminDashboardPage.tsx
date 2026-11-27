@@ -81,6 +81,8 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
   const [stories, setStories] = useState<SuccessStory[]>([]);
   const [homepageContent, setHomepageContent] = useState<HomepageContent | null>(null);
   const [logs, setLogs] = useState<AdminLog[]>([]);
+  const [chatbotEnabled, setChatbotEnabled] = useState(true);
+  const [togglingChatbot, setTogglingChatbot] = useState(false);
 
   const [memberSearch, setMemberSearch] = useState('');
   const [inspectProfile, setInspectProfile] = useState<AdminMember | null>(null);
@@ -106,7 +108,7 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
   const loadAdminData = useCallback(async () => {
     if (!user || user.role !== 'ADMIN') return;
     try {
-      const [ov, mem, rep, intRes, sup, st, cms, lg] = await Promise.all([
+      const [ov, mem, rep, intRes, sup, st, cms, lg, settingsRes] = await Promise.all([
         apiFetch<{ metrics: Record<string, number>; charts: typeof charts }>('/api/admin/overview'),
         apiFetch<{ members: AdminMember[] }>('/api/admin/members'),
         apiFetch<{ reports: ProfileReport[] }>('/api/admin/reports'),
@@ -115,6 +117,7 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
         apiFetch<{ stories: SuccessStory[] }>('/api/admin/stories'),
         apiFetch<{ content: HomepageContent }>('/api/admin/content'),
         apiFetch<{ logs: AdminLog[] }>('/api/admin/logs'),
+        apiFetch<{ chatbotEnabled: boolean }>('/api/admin/settings'),
       ]);
       setMetrics(ov.metrics);
       setCharts(ov.charts);
@@ -125,6 +128,7 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
       setStories(st.stories);
       setHomepageContent(cms.content);
       setLogs(lg.logs);
+      setChatbotEnabled(settingsRes.chatbotEnabled);
     } catch {
       showToast('Failed to load administrator data.', 'error');
     }
@@ -214,6 +218,27 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
       loadAdminData();
     } catch {
       showToast('Failed to save homepage configuration.', 'error');
+    }
+  };
+
+  const handleToggleChatbot = async () => {
+    const nextState = !chatbotEnabled;
+    setTogglingChatbot(true);
+    try {
+      const res = await apiFetch<{ chatbotEnabled: boolean }>('/api/admin/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({ chatbotEnabled: nextState }),
+      });
+      setChatbotEnabled(res.chatbotEnabled);
+      showToast(
+        res.chatbotEnabled ? t('admin.chatbotOn') : t('admin.chatbotOff'),
+        'success'
+      );
+      loadAdminData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update chatbot setting.', 'error');
+    } finally {
+      setTogglingChatbot(false);
     }
   };
 
@@ -411,6 +436,39 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
                   </Card>
                 ))}
               </div>
+
+              {/* Homepage AI Chatbot Quick Control */}
+              <Card className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-[#DFD5C7]">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h2 className="font-serif text-xl font-semibold text-[#252525]">
+                      {t('admin.chatbotTitle')}
+                    </h2>
+                    <span
+                      className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full ${
+                        chatbotEnabled
+                          ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                          : 'bg-[#F3EEE6] text-[#77716D] border border-[#E2D9CC]'
+                      }`}
+                    >
+                      {chatbotEnabled ? t('admin.chatbotOn') : t('admin.chatbotOff')}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#77716D]">{t('admin.chatbotDesc')}</p>
+                </div>
+                <Button
+                  type="button"
+                  role="switch"
+                  aria-checked={chatbotEnabled}
+                  variant={chatbotEnabled ? 'outline' : 'primary'}
+                  size="sm"
+                  disabled={togglingChatbot}
+                  onClick={handleToggleChatbot}
+                  className="shrink-0"
+                >
+                  {chatbotEnabled ? t('admin.chatbotTurnOff') : t('admin.chatbotTurnOn')}
+                </Button>
+              </Card>
 
               {/* Interactive SVG Analytics Charts */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -853,8 +911,40 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
           )}
 
           {tab === 'settings' && (
-            <Card className="p-6 space-y-5">
-              <h1 className="font-serif text-3xl font-semibold">{t('admin.tabSettings')}</h1>
+            <div className="space-y-6">
+              <Card className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h2 className="font-serif text-2xl font-semibold text-[#252525]">
+                      {t('admin.chatbotTitle')}
+                    </h2>
+                    <span
+                      className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full ${
+                        chatbotEnabled
+                          ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                          : 'bg-[#F3EEE6] text-[#77716D] border border-[#E2D9CC]'
+                      }`}
+                    >
+                      {chatbotEnabled ? t('admin.chatbotOn') : t('admin.chatbotOff')}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#77716D]">{t('admin.chatbotDesc')}</p>
+                </div>
+                <Button
+                  type="button"
+                  role="switch"
+                  aria-checked={chatbotEnabled}
+                  variant={chatbotEnabled ? 'outline' : 'primary'}
+                  disabled={togglingChatbot}
+                  onClick={handleToggleChatbot}
+                  className="shrink-0"
+                >
+                  {chatbotEnabled ? t('admin.chatbotTurnOff') : t('admin.chatbotTurnOn')}
+                </Button>
+              </Card>
+
+              <Card className="p-6 space-y-5">
+                <h1 className="font-serif text-3xl font-semibold">{t('admin.tabSettings')}</h1>
               <div className="divide-y divide-[#EFE9E0] text-xs">
                 {logs.map((l) => (
                   <div key={l.id} className="py-2.5 flex items-center justify-between gap-4">
@@ -869,7 +959,8 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
                 ))}
                 {logs.length === 0 && <p className="text-[#77716D] py-4">{t('admin.noRecords')}</p>}
               </div>
-            </Card>
+              </Card>
+            </div>
           )}
         </div>
       </div>

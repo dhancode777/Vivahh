@@ -5,6 +5,7 @@ import { ArrowRight, ChevronDown, MapPin, ShieldCheck, Sparkles, Check } from 'l
 import { HeroCanvas } from '../components/three/HeroCanvas';
 import { MagneticButton } from '../components/effects/MagneticButton';
 import { ProfileCard } from '../components/common/ProfileCard';
+import { HomepageChatbot } from '../components/common/HomepageChatbot';
 import { Button, Input, Textarea } from '../components/ui/Primitives';
 import { apiFetch } from '../services/api';
 import { useAuth } from '../context/AuthContext';
@@ -53,6 +54,7 @@ export function LandingPage({
   const [featuredGrooms, setFeaturedGrooms] = useState<BiodataProfile[]>([]);
   const [recentlyJoined, setRecentlyJoined] = useState<BiodataProfile[]>([]);
   const [stories, setStories] = useState<SuccessStory[]>([]);
+  const [chatbotEnabled, setChatbotEnabled] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   // Contact form
@@ -70,6 +72,7 @@ export function LandingPage({
       featuredGrooms: BiodataProfile[];
       recentlyJoined: BiodataProfile[];
       stories: SuccessStory[];
+      chatbotEnabled?: boolean;
     }>('/api/public/homepage')
       .then((res) => {
         if (!active) return;
@@ -78,6 +81,7 @@ export function LandingPage({
         setFeaturedGrooms(res.featuredGrooms);
         setRecentlyJoined(res.recentlyJoined);
         setStories(res.stories);
+        setChatbotEnabled(Boolean(res.chatbotEnabled));
       })
       .catch(() => {
         showToast('Unable to load curated homepage profiles.', 'error');
@@ -676,6 +680,8 @@ export function LandingPage({
           </div>
         </div>
       </section>
+
+      <HomepageChatbot enabled={chatbotEnabled} />
     </div>
   );
 }

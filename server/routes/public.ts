@@ -3,6 +3,7 @@ import { db } from '../db';
 import { mapDbProfileToClient, type DbProfileRow } from '../profileMapper';
 import { DEFAULT_HOMEPAGE_CONTENT } from '../seed';
 import { rateLimit } from '../auth';
+import { isChatbotEnabled } from './chat';
 
 const router = express.Router();
 
@@ -63,6 +64,7 @@ router.get('/homepage', (_req, res) => {
     featuredGrooms,
     recentlyJoined,
     stories,
+    chatbotEnabled: isChatbotEnabled(),
   });
 });
 
