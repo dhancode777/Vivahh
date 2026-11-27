@@ -4,6 +4,8 @@ import { requireAdmin, type AuthedRequest } from '../auth';
 import { mapDbProfileToClient, type DbProfileRow } from '../profileMapper';
 import { DEFAULT_HOMEPAGE_CONTENT } from '../seed';
 import { isChatbotEnabled, setChatbotEnabled } from './chat';
+import { getListingFeeConfig, setListingFeeConfig } from '../services/paymentSettings';
+import { normalizeListingFee } from '../../src/utils/paymentHelpers';
 
 const router = express.Router();
 
@@ -50,6 +52,9 @@ router.get('/overview', requireAdmin, (_req, res) => {
       .get() as { c: number }
   ).c;
   const totalInterests = (db.prepare('SELECT COUNT(*) as c FROM interests').get() as { c: number }).c;
+  const paymentAgg = db
+    .prepare("SELECT COUNT(*) as cnt, COALESCE(SUM(amount_inr), 0) as total FROM payments WHERE status = 'PAID'")
+    .get() as { cnt: number; total: number };
 
   // Breakdown by religion for interactive analytics chart
   const religionBreakdown = db
@@ -81,6 +86,8 @@ router.get('/overview', requireAdmin, (_req, res) => {
       reportedAccounts,
       newRegistrations,
       totalInterests,
+      paidProfiles: paymentAgg.cnt,
+      totalRevenueInr: paymentAgg.total,
     },
     charts: {
       religionBreakdown,
@@ -467,24 +474,103 @@ router.get('/logs', requireAdmin, (_req, res) => {
   });
 });
 
-// Admin Platform Settings (Homepage AI Chatbot On/Off)
+// Candidate Payments Ledger
+router.get('/payments', requireAdmin, (_req, res) => {
+  const rows = db
+    .prepare(
+      `SELECT p.*, COALESCE(NULLIF(bp.full_name, ''), u.full_name, 'Member') as member_name,
+              COALESCE(u.email, '') as member_email
+       FROM payments p
+       LEFT JOIN biodata_profiles bp ON p.profile_id = bp.id
+       LEFT JOIN users u ON p.user_id = u.id
+       ORDER BY p.id DESC
+       LIMIT 200`
+    )
+    .all() as Array<{
+      id: number;
+      user_id: number;
+      profile_id: number;
+      member_name: string;
+      member_email: string;
+      amount_inr: number;
+      payment_method: 'UPI' | 'CARD' | 'NETBANKING';
+      payment_ref: string;
+      payer_detail: string;
+      status: 'PAID';
+      created_at: string;
+    }>;
+
+  const totals = db
+    .prepare("SELECT COUNT(*) as cnt, COALESCE(SUM(amount_inr), 0) as total FROM payments WHERE status = 'PAID'")
+    .get() as { cnt: number; total: number };
+
+  res.json({
+    payments: rows.map((r) => ({
+      id: r.id,
+      userId: r.user_id,
+      profileId: r.profile_id,
+      memberName: r.member_name,
+      memberEmail: r.member_email,
+      amountInr: r.amount_inr,
+      paymentMethod: r.payment_method,
+      paymentRef: r.payment_ref,
+      payerDetail: r.payer_detail,
+      status: r.status,
+      createdAt: r.created_at,
+    })),
+    totalPayments: totals.cnt,
+    totalRevenueInr: totals.total,
+  });
+});
+
+// Admin Platform Settings (Homepage AI Chatbot On/Off + Listing Fee)
 router.get('/settings', requireAdmin, (_req, res) => {
-  res.json({ chatbotEnabled: isChatbotEnabled() });
+  res.json({
+    chatbotEnabled: isChatbotEnabled(),
+    paymentConfig: getListingFeeConfig(),
+  });
 });
 
 router.patch('/settings', requireAdmin, (req: AuthedRequest, res) => {
-  if (typeof req.body?.chatbotEnabled !== 'boolean') {
-    return res.status(400).json({ error: 'chatbotEnabled boolean is required.' });
+  const body = req.body || {};
+  const hasChatbotUpdate = typeof body.chatbotEnabled === 'boolean';
+  const hasFeeUpdate = body.listingFeeInr !== undefined || typeof body.paymentInstructions === 'string';
+
+  if (!hasChatbotUpdate && !hasFeeUpdate) {
+    return res.status(400).json({ error: 'Provide chatbotEnabled or listingFeeInr setting to update.' });
   }
-  const enabled = setChatbotEnabled(req.body.chatbotEnabled);
-  logAdminAction(
-    req.user!.id,
-    'TOGGLE_CHATBOT',
-    'SETTING',
-    'chatbot_enabled',
-    enabled ? 'Turned ON homepage AI chatbot' : 'Turned OFF homepage AI chatbot'
-  );
-  res.json({ chatbotEnabled: enabled });
+
+  let enabled = isChatbotEnabled();
+  if (hasChatbotUpdate) {
+    enabled = setChatbotEnabled(body.chatbotEnabled);
+    logAdminAction(
+      req.user!.id,
+      'TOGGLE_CHATBOT',
+      'SETTING',
+      'chatbot_enabled',
+      enabled ? 'Turned ON homepage AI chatbot' : 'Turned OFF homepage AI chatbot'
+    );
+  }
+
+  let paymentConfig = getListingFeeConfig();
+  if (hasFeeUpdate) {
+    const nextFee = body.listingFeeInr !== undefined ? body.listingFeeInr : paymentConfig.feeInr;
+    const feeCheck = normalizeListingFee(nextFee);
+    if (!feeCheck.valid) {
+      return res.status(400).json({ error: feeCheck.error || 'Invalid listing fee amount.' });
+    }
+    const prevFee = paymentConfig.feeInr;
+    paymentConfig = setListingFeeConfig(feeCheck.feeInr, body.paymentInstructions);
+    const direction =
+      paymentConfig.feeInr > prevFee
+        ? `Increased listing fee from ₹${prevFee} to ₹${paymentConfig.feeInr}`
+        : paymentConfig.feeInr < prevFee
+          ? `Decreased listing fee from ₹${prevFee} to ₹${paymentConfig.feeInr}`
+          : `Updated payment instructions (fee ₹${paymentConfig.feeInr})`;
+    logAdminAction(req.user!.id, 'UPDATE_LISTING_FEE', 'SETTING', 'listing_fee_inr', direction);
+  }
+
+  res.json({ chatbotEnabled: enabled, paymentConfig });
 });
 
 export default router;

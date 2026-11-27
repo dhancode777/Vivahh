@@ -32,20 +32,12 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
-}
 
-/* Custom desktop cursor hiding only when custom cursor is actively enabled */
-@media (hover: hover) and (pointer: fine) {
-  body.custom-cursor-active,
-  body.custom-cursor-active a,
-  body.custom-cursor-active button,
-  body.custom-cursor-active [role="button"],
-  body.custom-cursor-active select {
-    cursor: none !important;
-  }
-  body.custom-cursor-active input,
-  body.custom-cursor-active textarea {
-    cursor: text !important;
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  a[href],
+  select {
+    cursor: pointer;
   }
 }
 

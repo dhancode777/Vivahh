@@ -217,5 +217,35 @@ export function initializeSchema() {
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS payments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      profile_id INTEGER NOT NULL REFERENCES biodata_profiles(id) ON DELETE CASCADE,
+      amount_inr INTEGER NOT NULL DEFAULT 0,
+      payment_method TEXT NOT NULL CHECK(payment_method IN ('UPI', 'CARD', 'NETBANKING')),
+      payment_ref TEXT NOT NULL UNIQUE,
+      payer_detail TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'PAID' CHECK(status IN ('PAID')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_payments_user_id ON payments(user_id);
+    CREATE INDEX IF NOT EXISTS idx_payments_profile_id ON payments(profile_id);
   `);
+
+  const profileCols = db.prepare('PRAGMA table_info(biodata_profiles)').all() as Array<{ name: string }>;
+  const existingCols = new Set(profileCols.map((c) => c.name));
+  if (!existingCols.has('payment_status')) {
+    db.exec("ALTER TABLE biodata_profiles ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'UNPAID'");
+  }
+  if (!existingCols.has('payment_amount')) {
+    db.exec('ALTER TABLE biodata_profiles ADD COLUMN payment_amount INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!existingCols.has('payment_ref')) {
+    db.exec("ALTER TABLE biodata_profiles ADD COLUMN payment_ref TEXT DEFAULT ''");
+  }
+  if (!existingCols.has('paid_at')) {
+    db.exec('ALTER TABLE biodata_profiles ADD COLUMN paid_at TEXT');
+  }
 }

@@ -12,6 +12,8 @@ import {
   parseHeightToInches,
   DEFAULT_FILTERS,
 } from '../../src/utils/biodataLogic';
+import { requiresStep8Payment, validatePaymentSubmission } from '../../src/utils/paymentHelpers';
+import { getListingFeeConfig } from '../services/paymentSettings';
 import type { ProfileFilters } from '../../src/types/matrimonial';
 
 const router = express.Router();
@@ -214,7 +216,103 @@ router.get('/biodata/me', requireAuth, (req: AuthedRequest, res) => {
   }
 
   const profile = mapDbProfileToClient(row, { isOwner: true });
-  return res.json({ profile });
+  return res.json({ profile, paymentConfig: getListingFeeConfig() });
+});
+
+// Candidate Step 8 payment completion & optional immediate submission to Admin
+router.post('/biodata/pay', requireAuth, rateLimit(20, 60_000), (req: AuthedRequest, res) => {
+  if (req.user!.role === 'ADMIN') {
+    return res.status(403).json({ error: 'Admin accounts cannot submit member payments.' });
+  }
+
+  const existing = db.prepare('SELECT * FROM biodata_profiles WHERE user_id = ?').get(req.user!.id) as
+    | DbProfileRow
+    | undefined;
+  if (!existing) {
+    return res.status(404).json({ error: 'Biodata record not found.' });
+  }
+
+  const { feeInr } = getListingFeeConfig();
+  const submitAfterPay = Boolean(req.body?.submitAfterPay);
+
+  if (submitAfterPay && existing.completion_pct < 70) {
+    return res.status(400).json({
+      error: 'Please complete all required biodata sections and upload a photo before submitting.',
+    });
+  }
+
+  if (existing.payment_status === 'PAID') {
+    if (submitAfterPay && existing.status !== 'PENDING' && existing.status !== 'APPROVED') {
+      db.prepare(
+        "UPDATE biodata_profiles SET status = 'PENDING', rejection_reason = NULL, updated_at = datetime('now') WHERE user_id = ?"
+      ).run(req.user!.id);
+      db.prepare(
+        `INSERT INTO notifications (user_id, title, body, type, link)
+         VALUES (?, 'Biodata Submitted for Review', 'Your biodata has been sent to our administrator for approval and listing.', 'STATUS', '/dashboard')`
+      ).run(req.user!.id);
+    }
+    const current = db.prepare('SELECT * FROM biodata_profiles WHERE user_id = ?').get(req.user!.id) as DbProfileRow;
+    return res.json({
+      profile: mapDbProfileToClient(current, { isOwner: true }),
+      alreadyPaid: true,
+    });
+  }
+
+  const check = validatePaymentSubmission(req.body?.method, req.body?.detail);
+  if (!check.valid) {
+    return res.status(400).json({ error: check.error || 'Invalid payment details.' });
+  }
+
+  const paymentRef = `VIVAH-PAY-${Date.now().toString(36).toUpperCase()}-${crypto
+    .randomBytes(2)
+    .toString('hex')
+    .toUpperCase()}`;
+
+  const nextStatus = submitAfterPay ? 'PENDING' : existing.status;
+
+  const tx = db.transaction(() => {
+    db.prepare(
+      `INSERT INTO payments (user_id, profile_id, amount_inr, payment_method, payment_ref, payer_detail, status)
+       VALUES (?, ?, ?, ?, ?, ?, 'PAID')`
+    ).run(req.user!.id, existing.id, feeInr, check.method, paymentRef, check.cleanDetail);
+
+    db.prepare(
+      `UPDATE biodata_profiles SET
+         payment_status = 'PAID',
+         payment_amount = ?,
+         payment_ref = ?,
+         paid_at = datetime('now'),
+         status = ?,
+         rejection_reason = CASE WHEN ? = 'PENDING' THEN NULL ELSE rejection_reason END,
+         updated_at = datetime('now')
+       WHERE id = ?`
+    ).run(feeInr, paymentRef, nextStatus, nextStatus, existing.id);
+
+    db.prepare(
+      `INSERT INTO notifications (user_id, title, body, type, link)
+       VALUES (?, ?, ?, 'PAYMENT', '/dashboard')`
+    ).run(
+      req.user!.id,
+      submitAfterPay ? 'Payment Confirmed & Biodata Submitted' : 'Listing Fee Payment Confirmed',
+      submitAfterPay
+        ? `Payment of ₹${feeInr.toLocaleString('en-IN')} (${paymentRef}) received. Your profile is now with our administrator for approval and listing.`
+        : `Payment of ₹${feeInr.toLocaleString('en-IN')} (${paymentRef}) received.`
+    );
+  });
+
+  tx();
+
+  const updated = db.prepare('SELECT * FROM biodata_profiles WHERE user_id = ?').get(req.user!.id) as DbProfileRow;
+  return res.status(201).json({
+    profile: mapDbProfileToClient(updated, { isOwner: true }),
+    payment: {
+      paymentRef,
+      amountInr: feeInr,
+      paymentMethod: check.method,
+      payerDetail: check.cleanDetail,
+      status: 'PAID',
+    },
+  });
 });
 
 // Own biodata PUT (auto-save or submit for admin approval)
@@ -272,6 +370,12 @@ router.put('/biodata/me', requireAuth, (req: AuthedRequest, res) => {
     if (percentage < 70) {
       return res.status(400).json({
         error: 'Please complete all required biodata sections and upload a photo before submitting.',
+      });
+    }
+    const { feeInr } = getListingFeeConfig();
+    if (requiresStep8Payment(feeInr, existing.payment_status)) {
+      return res.status(402).json({
+        error: `Please complete the ₹${feeInr.toLocaleString('en-IN')} listing payment at Step 8 before submitting for administrator approval.`,
       });
     }
     nextStatus = 'PENDING';

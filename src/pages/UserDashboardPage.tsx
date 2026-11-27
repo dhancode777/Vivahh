@@ -285,7 +285,11 @@ export function UserDashboardPage({
                     {myProfile?.verified && <ShieldCheck className="w-5 h-5 text-[#C5A46D]" />}
                     <span>{myProfile?.verified ? t('detail.verified') : trValue(myProfile?.status || 'DRAFT')}</span>
                   </p>
-                  <p className="text-xs text-[#77716D]">{t('dash.conciergeReviewed')}</p>
+                  <p className="text-xs text-[#77716D]">
+                    {myProfile?.paymentStatus === 'PAID'
+                      ? `${t('dash.paymentPaid')} · ₹${(myProfile.paymentAmount || 0).toLocaleString('en-IN')}`
+                      : t('dash.conciergeReviewed')}
+                  </p>
                 </Card>
                 <Card className="p-5 space-y-1">
                   <span className="text-xs text-[#77716D]">{t('dash.views')}</span>

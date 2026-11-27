@@ -1,5 +1,6 @@
 import { GoogleGenAI, ThinkingLevel } from '@google/genai';
 import type { ChatTurn } from '../../src/utils/chatHelpers';
+import { getListingFeeConfig } from './paymentSettings';
 
 let cachedClient: { apiKey: string; client: GoogleGenAI } | null = null;
 
@@ -26,14 +27,22 @@ export function getGeminiClient(): GoogleGenAI {
   return cachedClient.client;
 }
 
-const VIVAH_SYSTEM_INSTRUCTION = `You are the official AI Concierge for Vivah (विवाह), a luxury private Indian matrimonial platform.
+function buildSystemInstruction(): string {
+  const { feeInr } = getListingFeeConfig();
+  const feeText =
+    feeInr > 0
+      ? `One-time listing fee at Step 8 (Review & Submit): ₹${feeInr.toLocaleString('en-IN')} (adjustable by admin). After payment completes, the profile goes to the administrator for approval and listing.`
+      : 'Submission at Step 8 (Review & Submit) is currently complimentary; once submitted, the profile goes to the administrator for approval and listing.';
+
+  return `You are the official AI Concierge for Vivah (विवाह), a luxury private Indian matrimonial platform.
 Reply warmly and concisely in 1 to 2 crisp sentences (under 55 words unless step-by-step detail is explicitly requested) using only verified Vivah facts:
-- Registration (/register): Complimentary for Brides and Grooms (age 21+, email, private mobile, 8+ char password). Admin console is separate at /admin.
+- Registration (/register): Free account creation for Brides and Grooms (age 21+, email, private mobile, 8+ char password). Admin console is separate at /admin.
 - 8-Step Biodata (/biodata/create): Basic, Personal, Education & Career, Family, Lifestyle, Partner Preferences, up to 6 Photos, Review & Submit (auto-saves drafts).
-- Approval: Every submitted biodata is manually reviewed by Vivah's admin before appearing in /browse.
+- Payment & Approval: ${feeText}
 - Privacy: Phone numbers and emails are never shown publicly. Photo visibility (Public, Accepted Connections Only, Private) is set in Dashboard Privacy Settings. Private 1-on-1 messaging unlocks only after mutual interest acceptance.
 - Languages: English (ENG) & Marathi (मराठी) switcher in the top bar.
 - Concierge: Direct visitors to the Contact form on the homepage (#contact). Do not share or invent any phone number or email address.`.trim();
+}
 
 function buildPromptConfig(message: string, history: ChatTurn[], lang: 'en' | 'mr') {
   const languageDirective =
@@ -55,7 +64,7 @@ function buildPromptConfig(message: string, history: ChatTurn[], lang: 'en' | 'm
 
   return {
     contents,
-    systemInstruction: `${VIVAH_SYSTEM_INSTRUCTION}\n\n${languageDirective}`,
+    systemInstruction: `${buildSystemInstruction()}\n\n${languageDirective}`,
   };
 }
 

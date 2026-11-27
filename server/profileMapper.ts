@@ -1,4 +1,10 @@
-import type { BiodataProfile, PhotoVisibility, ProfileStatus, AccountStatus } from '../src/types/matrimonial';
+import type {
+  BiodataProfile,
+  PhotoVisibility,
+  ProfileStatus,
+  AccountStatus,
+  PaymentStatus,
+} from '../src/types/matrimonial';
 
 export interface DbProfileRow {
   id: number;
@@ -13,6 +19,10 @@ export interface DbProfileRow {
   hide_contact: number;
   photo_visibility: PhotoVisibility;
   account_status?: AccountStatus;
+  payment_status?: PaymentStatus;
+  payment_amount?: number;
+  payment_ref?: string | null;
+  paid_at?: string | null;
 
   full_name: string;
   gender: 'Bride' | 'Groom';
@@ -117,6 +127,14 @@ export function mapDbProfileToClient(
     hideContact: row.hide_contact === 1,
     photoVisibility: row.photo_visibility,
     accountStatus: row.account_status,
+    ...(isOwner || isAdmin
+      ? {
+          paymentStatus: row.payment_status || 'UNPAID',
+          paymentAmount: Number(row.payment_amount) || 0,
+          paymentRef: row.payment_ref || '',
+          paidAt: row.paid_at || null,
+        }
+      : {}),
 
     fullName: row.full_name,
     gender: row.gender,

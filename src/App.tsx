@@ -4,7 +4,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { ToastProvider, useToast } from './context/ToastContext';
-import { CustomCursor } from './components/effects/CustomCursor';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { LandingPage } from './pages/LandingPage';
@@ -217,7 +216,6 @@ function AppShell() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F4] text-[#252525]">
-      <CustomCursor />
       <Navbar currentPath={currentPath} onNavigate={navigate} />
       <main className="flex-1">
         <AnimatePresence mode="wait">

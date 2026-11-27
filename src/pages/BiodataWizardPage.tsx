@@ -1,11 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   Check,
+  CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  CreditCard,
   Edit3,
   ImagePlus,
+  Landmark,
+  Lock,
   Send,
+  Smartphone,
   Star,
   Trash2,
   Upload,
@@ -21,7 +26,14 @@ import {
   HEIGHT_OPTIONS,
   validateBiodataStep,
 } from '../utils/biodataLogic';
-import type { BiodataProfile } from '../types/matrimonial';
+import {
+  DEFAULT_LISTING_FEE_INR,
+  DEFAULT_PAYMENT_INSTRUCTIONS,
+  formatInr,
+  requiresStep8Payment,
+  validatePaymentSubmission,
+} from '../utils/paymentHelpers';
+import type { BiodataProfile, PaymentConfig, PaymentMethod } from '../types/matrimonial';
 
 const STEP_KEYS = [
   'wizard.step1',
@@ -45,6 +57,15 @@ export function BiodataWizardPage({ onNavigate }: BiodataWizardPageProps) {
 
   const [step, setStep] = useState(1);
   const [profile, setProfile] = useState<Partial<BiodataProfile> | null>(null);
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfig>({
+    feeInr: DEFAULT_LISTING_FEE_INR,
+    instructions: DEFAULT_PAYMENT_INSTRUCTIONS,
+  });
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('UPI');
+  const [paymentDetail, setPaymentDetail] = useState('');
+  const [paymentError, setPaymentError] = useState('');
+  const [paying, setPaying] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -56,8 +77,11 @@ export function BiodataWizardPage({ onNavigate }: BiodataWizardPageProps) {
 
   useEffect(() => {
     if (!user) return;
-    apiFetch<{ profile: BiodataProfile }>('/api/biodata/me')
-      .then((res) => setProfile(res.profile))
+    apiFetch<{ profile: BiodataProfile; paymentConfig?: PaymentConfig }>('/api/biodata/me')
+      .then((res) => {
+        setProfile(res.profile);
+        if (res.paymentConfig) setPaymentConfig(res.paymentConfig);
+      })
       .catch(() => showToast('Unable to load your biodata.', 'error'))
       .finally(() => setLoading(false));
   }, [user, showToast]);
@@ -170,6 +194,54 @@ export function BiodataWizardPage({ onNavigate }: BiodataWizardPageProps) {
       showToast(err instanceof Error ? err.message : 'Submission failed.', 'error');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handlePayAndSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile) return;
+
+    const { percentage: latestPct } = calculateBiodataCompletion(profile);
+    if (latestPct < 70) {
+      showToast('Please complete all required biodata sections and upload a photo before paying.', 'error');
+      return;
+    }
+
+    const validation = validatePaymentSubmission(paymentMethod, paymentDetail);
+    if (!validation.valid) {
+      setPaymentError(validation.error || 'Please enter valid payment details.');
+      return;
+    }
+    setPaymentError('');
+    setPaying(true);
+
+    try {
+      // Save latest draft first so completion_pct & all edited sections are fresh in DB
+      await apiFetch<{ profile: BiodataProfile }>('/api/biodata/me', {
+        method: 'PUT',
+        body: JSON.stringify(profile),
+      });
+
+      const payRes = await apiFetch<{
+        profile: BiodataProfile;
+        payment?: { paymentRef: string; amountInr: number };
+      }>('/api/biodata/pay', {
+        method: 'POST',
+        body: JSON.stringify({
+          method: validation.method,
+          detail: validation.cleanDetail,
+          submitAfterPay: true,
+        }),
+      });
+
+      setProfile(payRes.profile);
+      const refText = payRes.payment?.paymentRef ? ` (${payRes.payment.paymentRef})` : '';
+      showToast(`Payment confirmed${refText}! Biodata sent to Admin for approval and listing.`, 'success');
+      onNavigate('/dashboard');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Payment could not be completed.', 'error');
+    } finally {
+      setPaying(false);
     }
   };
 
@@ -929,6 +1001,123 @@ export function BiodataWizardPage({ onNavigate }: BiodataWizardPageProps) {
                 </div>
               ))}
             </div>
+
+            {/* Step 8 Listing Payment Gate / Receipt */}
+            {profile.paymentStatus === 'PAID' ? (
+              <div className="rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <CheckCircle2 className="w-5 h-5 text-[#065F46] shrink-0 mt-0.5" />
+                  <div className="space-y-1">
+                    <h3 className="font-serif text-xl font-semibold text-[#065F46]">
+                      {t('wizard.paymentCompletedTitle')} ({formatInr(profile.paymentAmount || 0)})
+                    </h3>
+                    <p className="text-xs text-[#047857]">{t('wizard.paymentCompletedDesc')}</p>
+                    {profile.paymentRef && (
+                      <p className="text-xs font-mono text-[#065F46] pt-0.5">
+                        {t('wizard.paymentRefLabel')}: {profile.paymentRef}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : requiresStep8Payment(paymentConfig.feeInr, profile.paymentStatus) ? (
+              <form
+                onSubmit={handlePayAndSubmit}
+                className="rounded-2xl border border-[#DFD2C0] bg-[#FAF8F4] p-6 space-y-5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E8DFD3] pb-4">
+                  <div className="space-y-1 max-w-xl">
+                    <div className="flex items-center gap-2 text-xs uppercase tracking-[0.16em] text-[#641E32] font-semibold">
+                      <Lock className="w-3.5 h-3.5" />
+                      <span>{t('wizard.paymentTitle')}</span>
+                    </div>
+                    <p className="text-sm text-[#4A4440]">{t('wizard.paymentDesc')}</p>
+                    {paymentConfig.instructions && (
+                      <p className="text-xs text-[#77716D]">{paymentConfig.instructions}</p>
+                    )}
+                  </div>
+                  <div className="bg-white border border-[#E5DDD1] rounded-xl px-4 py-2.5 text-right shrink-0">
+                    <span className="block text-[11px] text-[#77716D]">{t('wizard.paymentAmount')}</span>
+                    <span className="font-serif text-3xl font-semibold text-[#641E32] tabular-nums">
+                      {formatInr(paymentConfig.feeInr)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-xs font-medium text-[#5A544F]">
+                    {t('wizard.paymentMethod')}
+                  </label>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5" role="tablist" aria-label={t('wizard.paymentMethod')}>
+                    {(
+                      [
+                        { id: 'UPI', label: t('wizard.methodUpi'), icon: <Smartphone className="w-4 h-4" /> },
+                        { id: 'CARD', label: t('wizard.methodCard'), icon: <CreditCard className="w-4 h-4" /> },
+                        { id: 'NETBANKING', label: t('wizard.methodNetbanking'), icon: <Landmark className="w-4 h-4" /> },
+                      ] as const
+                    ).map((m) => (
+                      <button
+                        key={m.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={paymentMethod === m.id}
+                        onClick={() => {
+                          setPaymentMethod(m.id);
+                          setPaymentError('');
+                        }}
+                        className={`flex items-center justify-center gap-2 rounded-xl border px-4 py-3 text-sm font-medium transition-colors ${
+                          paymentMethod === m.id
+                            ? 'border-[#641E32] bg-[#641E32] text-[#FAF8F4]'
+                            : 'border-[#DCD4C8] bg-white text-[#252525] hover:border-[#641E32]'
+                        }`}
+                      >
+                        {m.icon}
+                        <span>{m.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <Input
+                  label={
+                    paymentMethod === 'UPI'
+                      ? t('wizard.upiLabel')
+                      : paymentMethod === 'CARD'
+                        ? t('wizard.cardLabel')
+                        : t('wizard.bankLabel')
+                  }
+                  placeholder={
+                    paymentMethod === 'UPI'
+                      ? t('wizard.upiPlaceholder')
+                      : paymentMethod === 'CARD'
+                        ? t('wizard.cardPlaceholder')
+                        : t('wizard.bankPlaceholder')
+                  }
+                  value={paymentDetail}
+                  onChange={(e) => {
+                    setPaymentDetail(e.target.value);
+                    if (paymentError) setPaymentError('');
+                  }}
+                  error={paymentError}
+                />
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                  <p className="text-xs text-[#77716D] tabular-nums">
+                    {t('wizard.completion')}: {percentage}%
+                  </p>
+                  <Button type="submit" size="lg" disabled={paying || saving}>
+                    <Send className="w-4 h-4" />
+                    {paying
+                      ? t('wizard.processingPayment')
+                      : `${t('wizard.payAndSubmit')} (${formatInr(paymentConfig.feeInr)})`}
+                  </Button>
+                </div>
+              </form>
+            ) : (
+              <div className="rounded-xl border border-[#E5D3B3] bg-[#F9F4EB] p-4 text-xs text-[#5A4728]">
+                {t('wizard.complimentaryNote')}
+              </div>
+            )}
           </div>
         )}
 
@@ -949,6 +1138,10 @@ export function BiodataWizardPage({ onNavigate }: BiodataWizardPageProps) {
             <Button type="button" onClick={handleNext}>
               {t('wizard.continue')} <ChevronRight className="w-4 h-4" />
             </Button>
+          ) : requiresStep8Payment(paymentConfig.feeInr, profile.paymentStatus) ? (
+            <span className="text-xs font-medium text-[#641E32]">
+              {t('wizard.paymentRequiredHint')}
+            </span>
           ) : (
             <Button type="button" size="lg" disabled={saving} onClick={handleFinalSubmit}>
               <Send className="w-4 h-4" />

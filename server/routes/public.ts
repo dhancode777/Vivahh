@@ -4,6 +4,7 @@ import { mapDbProfileToClient, type DbProfileRow } from '../profileMapper';
 import { DEFAULT_HOMEPAGE_CONTENT } from '../seed';
 import { rateLimit } from '../auth';
 import { isChatbotEnabled } from './chat';
+import { getListingFeeConfig } from '../services/paymentSettings';
 
 const router = express.Router();
 
@@ -65,7 +66,12 @@ router.get('/homepage', (_req, res) => {
     recentlyJoined,
     stories,
     chatbotEnabled: isChatbotEnabled(),
+    paymentConfig: getListingFeeConfig(),
   });
+});
+
+router.get('/payment-config', (_req, res) => {
+  res.json(getListingFeeConfig());
 });
 
 router.post('/contact', rateLimit(10, 60_000), (req, res) => {

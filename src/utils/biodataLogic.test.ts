@@ -196,3 +196,31 @@ test('parseSseBuffer handles split chunks and multiple SSE frames', async () => 
   assert.equal(second.remainder, '');
 });
 
+test('paymentHelpers validates listing fee, step adjustments, and Step 8 gating', async () => {
+  const {
+    normalizeListingFee,
+    stepListingFee,
+    validatePaymentSubmission,
+    requiresStep8Payment,
+    formatInr,
+  } = await import('./paymentHelpers');
+
+  assert.deepEqual(normalizeListingFee(0), { valid: true, feeInr: 0 });
+  assert.deepEqual(normalizeListingFee('1500'), { valid: true, feeInr: 1500 });
+  assert.equal(normalizeListingFee(-10).valid, false);
+  assert.equal(normalizeListingFee(99.5).valid, false);
+  assert.equal(stepListingFee(999, 100), 1099);
+  assert.equal(stepListingFee(50, -100), 0);
+  assert.equal(formatInr(1500), '₹1,500');
+
+  assert.equal(validatePaymentSubmission('UPI', 'invalid-upi').valid, false);
+  assert.equal(validatePaymentSubmission('UPI', 'ananya.sharma@okaxis').valid, true);
+  assert.equal(validatePaymentSubmission('CARD', 'Ananya · 4242').valid, true);
+  assert.equal(validatePaymentSubmission('NETBANKING', 'HDFC Bank').valid, true);
+
+  assert.equal(requiresStep8Payment(999, 'UNPAID'), true);
+  assert.equal(requiresStep8Payment(999, 'PAID'), false);
+  assert.equal(requiresStep8Payment(0, 'UNPAID'), false);
+});
+
+

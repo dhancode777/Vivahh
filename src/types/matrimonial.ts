@@ -3,6 +3,27 @@ export type AccountStatus = 'ACTIVE' | 'SUSPENDED' | 'DEACTIVATED' | 'DELETED';
 export type ProfileStatus = 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'CORRECTIONS_NEEDED';
 export type PhotoVisibility = 'PUBLIC' | 'CONNECTIONS' | 'PRIVATE';
 export type InterestStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED';
+export type PaymentStatus = 'UNPAID' | 'PAID';
+export type PaymentMethod = 'UPI' | 'CARD' | 'NETBANKING';
+
+export interface PaymentConfig {
+  feeInr: number;
+  instructions: string;
+}
+
+export interface PaymentRecord {
+  id: number;
+  userId: number;
+  profileId: number;
+  memberName: string;
+  memberEmail: string;
+  amountInr: number;
+  paymentMethod: PaymentMethod;
+  paymentRef: string;
+  payerDetail: string;
+  status: 'PAID';
+  createdAt: string;
+}
 
 export interface UserSession {
   id: number;
@@ -29,6 +50,10 @@ export interface BiodataProfile {
   hideContact: boolean;
   photoVisibility: PhotoVisibility;
   accountStatus?: AccountStatus;
+  paymentStatus?: PaymentStatus;
+  paymentAmount?: number;
+  paymentRef?: string;
+  paidAt?: string | null;
 
   // Step 1: Basic
   fullName: string;

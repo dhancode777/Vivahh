@@ -8,14 +8,18 @@ import {
   BookOpen,
   Check,
   Clock,
+  CreditCard,
   Edit3,
   FileText,
   Globe,
   Heart,
+  IndianRupee,
   Layers,
   LayoutDashboard,
   Lock,
   MessageSquare,
+  Minus,
+  Plus,
   ShieldCheck,
   Sliders,
   Trash2,
@@ -29,10 +33,19 @@ import { apiFetch } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useToast } from '../context/ToastContext';
+import {
+  DEFAULT_LISTING_FEE_INR,
+  DEFAULT_PAYMENT_INSTRUCTIONS,
+  formatInr,
+  normalizeListingFee,
+  stepListingFee,
+} from '../utils/paymentHelpers';
 import type {
   AdminLog,
   BiodataProfile,
   HomepageContent,
+  PaymentConfig,
+  PaymentRecord,
   ProfileReport,
   SuccessStory,
 } from '../types/matrimonial';
@@ -46,6 +59,7 @@ type AdminTab =
   | 'verified'
   | 'rejected'
   | 'reported'
+  | 'payments'
   | 'interests'
   | 'support'
   | 'stories'
@@ -83,6 +97,15 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
   const [logs, setLogs] = useState<AdminLog[]>([]);
   const [chatbotEnabled, setChatbotEnabled] = useState(true);
   const [togglingChatbot, setTogglingChatbot] = useState(false);
+  const [paymentConfig, setPaymentConfig] = useState<PaymentConfig>({
+    feeInr: DEFAULT_LISTING_FEE_INR,
+    instructions: DEFAULT_PAYMENT_INSTRUCTIONS,
+  });
+  const [feeDraft, setFeeDraft] = useState(String(DEFAULT_LISTING_FEE_INR));
+  const [noteDraft, setNoteDraft] = useState(DEFAULT_PAYMENT_INSTRUCTIONS);
+  const [savingFee, setSavingFee] = useState(false);
+  const [payments, setPayments] = useState<PaymentRecord[]>([]);
+  const [totalRevenueInr, setTotalRevenueInr] = useState(0);
 
   const [memberSearch, setMemberSearch] = useState('');
   const [inspectProfile, setInspectProfile] = useState<AdminMember | null>(null);
@@ -108,7 +131,7 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
   const loadAdminData = useCallback(async () => {
     if (!user || user.role !== 'ADMIN') return;
     try {
-      const [ov, mem, rep, intRes, sup, st, cms, lg, settingsRes] = await Promise.all([
+      const [ov, mem, rep, intRes, sup, st, cms, lg, settingsRes, payRes] = await Promise.all([
         apiFetch<{ metrics: Record<string, number>; charts: typeof charts }>('/api/admin/overview'),
         apiFetch<{ members: AdminMember[] }>('/api/admin/members'),
         apiFetch<{ reports: ProfileReport[] }>('/api/admin/reports'),
@@ -117,7 +140,8 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
         apiFetch<{ stories: SuccessStory[] }>('/api/admin/stories'),
         apiFetch<{ content: HomepageContent }>('/api/admin/content'),
         apiFetch<{ logs: AdminLog[] }>('/api/admin/logs'),
-        apiFetch<{ chatbotEnabled: boolean }>('/api/admin/settings'),
+        apiFetch<{ chatbotEnabled: boolean; paymentConfig?: PaymentConfig }>('/api/admin/settings'),
+        apiFetch<{ payments: PaymentRecord[]; totalRevenueInr: number }>('/api/admin/payments'),
       ]);
       setMetrics(ov.metrics);
       setCharts(ov.charts);
@@ -129,6 +153,13 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
       setHomepageContent(cms.content);
       setLogs(lg.logs);
       setChatbotEnabled(settingsRes.chatbotEnabled);
+      if (settingsRes.paymentConfig) {
+        setPaymentConfig(settingsRes.paymentConfig);
+        setFeeDraft(String(settingsRes.paymentConfig.feeInr));
+        setNoteDraft(settingsRes.paymentConfig.instructions);
+      }
+      setPayments(payRes.payments);
+      setTotalRevenueInr(payRes.totalRevenueInr);
     } catch {
       showToast('Failed to load administrator data.', 'error');
     }
@@ -242,6 +273,45 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
     }
   };
 
+  const handleSaveListingFee = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const check = normalizeListingFee(feeDraft);
+    if (!check.valid) {
+      showToast(check.error || 'Please enter a valid listing fee.', 'error');
+      return;
+    }
+    setSavingFee(true);
+    try {
+      const res = await apiFetch<{ paymentConfig: PaymentConfig }>('/api/admin/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({
+          listingFeeInr: check.feeInr,
+          paymentInstructions: noteDraft,
+        }),
+      });
+      setPaymentConfig(res.paymentConfig);
+      setFeeDraft(String(res.paymentConfig.feeInr));
+      setNoteDraft(res.paymentConfig.instructions);
+      showToast(
+        res.paymentConfig.feeInr === 0
+          ? t('admin.feeComplimentary')
+          : `${t('admin.feeTitle')}: ${formatInr(res.paymentConfig.feeInr)}`,
+        'success'
+      );
+      loadAdminData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update listing fee.', 'error');
+    } finally {
+      setSavingFee(false);
+    }
+  };
+
+  const adjustFeeBy = (delta: number) => {
+    const current = Number(feeDraft);
+    const next = stepListingFee(Number.isFinite(current) ? current : paymentConfig.feeInr, delta);
+    setFeeDraft(String(next));
+  };
+
   // If not signed in as ADMIN, render dedicated Admin Auth gate
   if (!user || user.role !== 'ADMIN') {
     return (
@@ -327,6 +397,7 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
     { id: 'verified', label: t('admin.tabVerified'), icon: <ShieldCheck className="w-4 h-4" /> },
     { id: 'rejected', label: t('admin.tabRejected'), icon: <UserX className="w-4 h-4" /> },
     { id: 'reported', label: t('admin.tabReported'), icon: <AlertTriangle className="w-4 h-4" />, count: metrics.reportedAccounts },
+    { id: 'payments', label: t('admin.tabPayments'), icon: <CreditCard className="w-4 h-4" />, count: payments.length },
     { id: 'interests', label: t('admin.tabInterests'), icon: <Heart className="w-4 h-4" /> },
     { id: 'support', label: t('admin.tabSupport'), icon: <MessageSquare className="w-4 h-4" /> },
     { id: 'stories', label: t('admin.tabStories'), icon: <BookOpen className="w-4 h-4" /> },
@@ -470,6 +541,76 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
                 </Button>
               </Card>
 
+              {/* Step 8 Biodata Listing Fee Control Card */}
+              <Card className="p-5 border-[#DFD5C7]">
+                <form onSubmit={handleSaveListingFee} className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <h2 className="font-serif text-xl font-semibold text-[#252525] flex items-center gap-2">
+                          <IndianRupee className="w-4 h-4 text-[#641E32]" />
+                          <span>{t('admin.feeTitle')}</span>
+                        </h2>
+                        <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#F9F4EB] text-[#641E32] border border-[#E5D3B3] tabular-nums">
+                          {paymentConfig.feeInr === 0 ? t('admin.feeComplimentary') : formatInr(paymentConfig.feeInr)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#77716D]">{t('admin.feeDesc')}</p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+                    <div className="md:col-span-5 space-y-1.5">
+                      <label htmlFor="overview-listing-fee" className="block text-xs font-medium text-[#5A544F]">
+                        {t('admin.feeAmountLabel')}
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => adjustFeeBy(-100)}
+                          aria-label={t('admin.feeDecrease')}
+                        >
+                          <Minus className="w-3.5 h-3.5" /> ₹100
+                        </Button>
+                        <input
+                          id="overview-listing-fee"
+                          type="number"
+                          min={0}
+                          max={100000}
+                          step={1}
+                          value={feeDraft}
+                          onChange={(e) => setFeeDraft(e.target.value)}
+                          className="w-full rounded-lg border border-[#DCD4C8] bg-white px-3 py-2 text-sm text-[#252525] tabular-nums focus:outline-none focus:border-[#641E32]"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => adjustFeeBy(100)}
+                          aria-label={t('admin.feeIncrease')}
+                        >
+                          <Plus className="w-3.5 h-3.5" /> ₹100
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="md:col-span-5">
+                      <Input
+                        label={t('admin.feeNoteLabel')}
+                        value={noteDraft}
+                        onChange={(e) => setNoteDraft(e.target.value)}
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <Button type="submit" className="w-full" disabled={savingFee}>
+                        {savingFee ? t('admin.feeSaving') : t('admin.feeSave')}
+                      </Button>
+                    </div>
+                  </div>
+                </form>
+              </Card>
+
               {/* Interactive SVG Analytics Charts */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <Card className="p-6 space-y-4">
@@ -563,7 +704,20 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
                         </td>
                         <td className="py-3 pr-4 text-xs">{trValue(m.gender)}</td>
                         <td className="py-3 pr-4 text-xs">{m.workLocation ? trValue(m.workLocation) : '—'}</td>
-                        <td className="py-3 pr-4 text-xs font-medium">{trValue(m.status)}</td>
+                        <td className="py-3 pr-4 text-xs font-medium">
+                          <span>{trValue(m.status)}</span>
+                          {!m.isDemo && (
+                            <span
+                              className={`block text-[11px] font-normal tabular-nums ${
+                                m.paymentStatus === 'PAID' ? 'text-[#065F46]' : 'text-[#9E958C]'
+                              }`}
+                            >
+                              {m.paymentStatus === 'PAID'
+                                ? `${t('admin.paymentPaid')} ${formatInr(m.paymentAmount || 0)}`
+                                : t('admin.paymentUnpaid')}
+                            </span>
+                          )}
+                        </td>
                         <td className="py-3 pr-4 text-xs">{trValue(m.accountStatus || 'ACTIVE')}</td>
                         <td className="py-3 text-right whitespace-nowrap space-x-2">
                           <Button
@@ -910,6 +1064,69 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
             </Card>
           )}
 
+          {tab === 'payments' && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <Card className="p-5">
+                  <span className="text-xs text-[#77716D]">{t('admin.feeTitle')}</span>
+                  <p className="font-serif text-3xl font-semibold text-[#641E32] tabular-nums mt-1">
+                    {paymentConfig.feeInr === 0 ? t('admin.feeComplimentary') : formatInr(paymentConfig.feeInr)}
+                  </p>
+                </Card>
+                <Card className="p-5">
+                  <span className="text-xs text-[#77716D]">{t('admin.kpiPaidProfiles')}</span>
+                  <p className="font-serif text-3xl font-semibold tabular-nums mt-1">{payments.length}</p>
+                </Card>
+                <Card className="p-5">
+                  <span className="text-xs text-[#77716D]">{t('admin.kpiTotalRevenue')}</span>
+                  <p className="font-serif text-3xl font-semibold tabular-nums mt-1">{formatInr(totalRevenueInr)}</p>
+                </Card>
+              </div>
+
+              <Card className="p-6 space-y-4">
+                <div>
+                  <h1 className="font-serif text-3xl font-semibold">{t('admin.paymentsTitle')}</h1>
+                  <p className="text-xs text-[#77716D]">{t('admin.paymentsSub')}</p>
+                </div>
+                {payments.length === 0 ? (
+                  <p className="text-sm text-[#77716D] py-6">{t('admin.noRecords')}</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left text-sm">
+                      <thead className="border-b border-[#EFE9E0] text-xs text-[#77716D]">
+                        <tr>
+                          <th className="py-3 pr-4">{t('admin.colMember')}</th>
+                          <th className="py-3 pr-4">{t('admin.colPaymentRef')}</th>
+                          <th className="py-3 pr-4">{t('admin.colMethod')}</th>
+                          <th className="py-3 pr-4">{t('admin.colAmount')}</th>
+                          <th className="py-3 text-right">{t('admin.colDate')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[#F3EEE6]">
+                        {payments.map((pay) => (
+                          <tr key={pay.id} className="hover:bg-[#FAF8F4]">
+                            <td className="py-3 pr-4">
+                              <p className="font-medium text-[#252525]">{pay.memberName}</p>
+                              <p className="text-xs text-[#77716D]">{pay.memberEmail}</p>
+                            </td>
+                            <td className="py-3 pr-4 text-xs font-mono text-[#641E32]">{pay.paymentRef}</td>
+                            <td className="py-3 pr-4 text-xs">
+                              {pay.paymentMethod} · <span className="text-[#77716D]">{pay.payerDetail}</span>
+                            </td>
+                            <td className="py-3 pr-4 text-sm font-semibold tabular-nums">{formatInr(pay.amountInr)}</td>
+                            <td className="py-3 text-right text-xs text-[#77716D] tabular-nums whitespace-nowrap">
+                              {new Date(pay.createdAt).toLocaleDateString()}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Card>
+            </div>
+          )}
+
           {tab === 'settings' && (
             <div className="space-y-6">
               <Card className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -941,6 +1158,71 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
                 >
                   {chatbotEnabled ? t('admin.chatbotTurnOff') : t('admin.chatbotTurnOn')}
                 </Button>
+              </Card>
+
+              <Card className="p-6">
+                <form onSubmit={handleSaveListingFee} className="space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="flex items-center gap-2.5 flex-wrap">
+                        <h2 className="font-serif text-2xl font-semibold text-[#252525]">{t('admin.feeTitle')}</h2>
+                        <span className="text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#F9F4EB] text-[#641E32] border border-[#E5D3B3] tabular-nums">
+                          {paymentConfig.feeInr === 0 ? t('admin.feeComplimentary') : formatInr(paymentConfig.feeInr)}
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#77716D] mt-1">{t('admin.feeDesc')}</p>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+                    <div className="md:col-span-5 space-y-1.5">
+                      <label htmlFor="settings-listing-fee" className="block text-xs font-medium text-[#5A544F]">
+                        {t('admin.feeAmountLabel')}
+                      </label>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => adjustFeeBy(-100)}
+                          aria-label={t('admin.feeDecrease')}
+                        >
+                          <Minus className="w-3.5 h-3.5" /> ₹100
+                        </Button>
+                        <input
+                          id="settings-listing-fee"
+                          type="number"
+                          min={0}
+                          max={100000}
+                          step={1}
+                          value={feeDraft}
+                          onChange={(e) => setFeeDraft(e.target.value)}
+                          className="w-full rounded-lg border border-[#DCD4C8] bg-white px-3.5 py-2 text-sm text-[#252525] tabular-nums focus:outline-none focus:border-[#641E32]"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => adjustFeeBy(100)}
+                          aria-label={t('admin.feeIncrease')}
+                        >
+                          <Plus className="w-3.5 h-3.5" /> ₹100
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="md:col-span-5">
+                      <Input
+                        label={t('admin.feeNoteLabel')}
+                        value={noteDraft}
+                        onChange={(e) => setNoteDraft(e.target.value)}
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <Button type="submit" className="w-full" disabled={savingFee}>
+                        {savingFee ? t('admin.feeSaving') : t('admin.feeSave')}
+                      </Button>
+                    </div>
+                  </div>
+                </form>
               </Card>
 
               <Card className="p-6 space-y-5">
@@ -988,6 +1270,14 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
                 </p>
                 <p className="text-xs text-[#77716D]">
                   {t('admin.colStatus')}: {trValue(inspectProfile.status)}
+                  {!inspectProfile.isDemo && (
+                    <span className="ml-2 font-medium text-[#641E32]">
+                      ·{' '}
+                      {inspectProfile.paymentStatus === 'PAID'
+                        ? `${t('admin.paymentPaid')} ${formatInr(inspectProfile.paymentAmount || 0)} (${inspectProfile.paymentRef || 'PAID'})`
+                        : t('admin.paymentUnpaid')}
+                    </span>
+                  )}
                 </p>
                 <p className="text-xs text-[#77716D]">
                   {inspectProfile.email} · {inspectProfile.mobile}
