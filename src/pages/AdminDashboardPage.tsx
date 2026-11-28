@@ -97,6 +97,8 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
   const [logs, setLogs] = useState<AdminLog[]>([]);
   const [chatbotEnabled, setChatbotEnabled] = useState(true);
   const [togglingChatbot, setTogglingChatbot] = useState(false);
+  const [fallingRosesEnabled, setFallingRosesEnabled] = useState(true);
+  const [togglingRoses, setTogglingRoses] = useState(false);
   const [paymentConfig, setPaymentConfig] = useState<PaymentConfig>({
     feeInr: DEFAULT_LISTING_FEE_INR,
     instructions: DEFAULT_PAYMENT_INSTRUCTIONS,
@@ -140,7 +142,9 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
         apiFetch<{ stories: SuccessStory[] }>('/api/admin/stories'),
         apiFetch<{ content: HomepageContent }>('/api/admin/content'),
         apiFetch<{ logs: AdminLog[] }>('/api/admin/logs'),
-        apiFetch<{ chatbotEnabled: boolean; paymentConfig?: PaymentConfig }>('/api/admin/settings'),
+        apiFetch<{ chatbotEnabled: boolean; fallingRosesEnabled?: boolean; paymentConfig?: PaymentConfig }>(
+          '/api/admin/settings'
+        ),
         apiFetch<{ payments: PaymentRecord[]; totalRevenueInr: number }>('/api/admin/payments'),
       ]);
       setMetrics(ov.metrics);
@@ -153,6 +157,7 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
       setHomepageContent(cms.content);
       setLogs(lg.logs);
       setChatbotEnabled(settingsRes.chatbotEnabled);
+      setFallingRosesEnabled(settingsRes.fallingRosesEnabled !== false);
       if (settingsRes.paymentConfig) {
         setPaymentConfig(settingsRes.paymentConfig);
         setFeeDraft(String(settingsRes.paymentConfig.feeInr));
@@ -270,6 +275,24 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
       showToast(err instanceof Error ? err.message : 'Unable to update chatbot setting.', 'error');
     } finally {
       setTogglingChatbot(false);
+    }
+  };
+
+  const handleToggleFallingRoses = async () => {
+    const nextState = !fallingRosesEnabled;
+    setTogglingRoses(true);
+    try {
+      const res = await apiFetch<{ fallingRosesEnabled: boolean }>('/api/admin/settings', {
+        method: 'PATCH',
+        body: JSON.stringify({ fallingRosesEnabled: nextState }),
+      });
+      setFallingRosesEnabled(res.fallingRosesEnabled);
+      showToast(res.fallingRosesEnabled ? t('admin.rosesOn') : t('admin.rosesOff'), 'success');
+      loadAdminData();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update falling roses setting.', 'error');
+    } finally {
+      setTogglingRoses(false);
     }
   };
 
@@ -538,6 +561,40 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
                   className="shrink-0"
                 >
                   {chatbotEnabled ? t('admin.chatbotTurnOff') : t('admin.chatbotTurnOn')}
+                </Button>
+              </Card>
+
+              {/* Homepage Falling Roses Quick Control */}
+              <Card className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-[#DFD5C7]">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h2 className="font-serif text-xl font-semibold text-[#252525]">
+                      {t('admin.rosesTitle')}
+                    </h2>
+                    <span
+                      className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full ${
+                        fallingRosesEnabled
+                          ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                          : 'bg-[#F3EEE6] text-[#77716D] border border-[#E2D9CC]'
+                      }`}
+                    >
+                      {fallingRosesEnabled ? t('admin.rosesOn') : t('admin.rosesOff')}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#77716D]">{t('admin.rosesDesc')}</p>
+                </div>
+                <Button
+                  type="button"
+                  data-testid="admin-roses-toggle-overview"
+                  role="switch"
+                  aria-checked={fallingRosesEnabled}
+                  variant={fallingRosesEnabled ? 'outline' : 'primary'}
+                  size="sm"
+                  disabled={togglingRoses}
+                  onClick={handleToggleFallingRoses}
+                  className="shrink-0"
+                >
+                  {fallingRosesEnabled ? t('admin.rosesTurnOff') : t('admin.rosesTurnOn')}
                 </Button>
               </Card>
 
@@ -1157,6 +1214,38 @@ export function AdminDashboardPage({ onNavigate }: { onNavigate: (path: string) 
                   className="shrink-0"
                 >
                   {chatbotEnabled ? t('admin.chatbotTurnOff') : t('admin.chatbotTurnOn')}
+                </Button>
+              </Card>
+
+              <Card className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2.5 flex-wrap">
+                    <h2 className="font-serif text-2xl font-semibold text-[#252525]">
+                      {t('admin.rosesTitle')}
+                    </h2>
+                    <span
+                      className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full ${
+                        fallingRosesEnabled
+                          ? 'bg-[#ECFDF5] text-[#065F46] border border-[#A7F3D0]'
+                          : 'bg-[#F3EEE6] text-[#77716D] border border-[#E2D9CC]'
+                      }`}
+                    >
+                      {fallingRosesEnabled ? t('admin.rosesOn') : t('admin.rosesOff')}
+                    </span>
+                  </div>
+                  <p className="text-xs text-[#77716D]">{t('admin.rosesDesc')}</p>
+                </div>
+                <Button
+                  type="button"
+                  data-testid="admin-roses-toggle-settings"
+                  role="switch"
+                  aria-checked={fallingRosesEnabled}
+                  variant={fallingRosesEnabled ? 'outline' : 'primary'}
+                  disabled={togglingRoses}
+                  onClick={handleToggleFallingRoses}
+                  className="shrink-0"
+                >
+                  {fallingRosesEnabled ? t('admin.rosesTurnOff') : t('admin.rosesTurnOn')}
                 </Button>
               </Card>
 

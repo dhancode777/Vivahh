@@ -5,6 +5,7 @@ import { mapDbProfileToClient, type DbProfileRow } from '../profileMapper';
 import { DEFAULT_HOMEPAGE_CONTENT } from '../seed';
 import { isChatbotEnabled, setChatbotEnabled } from './chat';
 import { getListingFeeConfig, setListingFeeConfig } from '../services/paymentSettings';
+import { isFallingRosesEnabled, setFallingRosesEnabled } from '../services/siteSettings';
 import { normalizeListingFee } from '../../src/utils/paymentHelpers';
 
 const router = express.Router();
@@ -523,10 +524,11 @@ router.get('/payments', requireAdmin, (_req, res) => {
   });
 });
 
-// Admin Platform Settings (Homepage AI Chatbot On/Off + Listing Fee)
+// Admin Platform Settings (Homepage AI Chatbot On/Off, Falling Roses On/Off, Listing Fee)
 router.get('/settings', requireAdmin, (_req, res) => {
   res.json({
     chatbotEnabled: isChatbotEnabled(),
+    fallingRosesEnabled: isFallingRosesEnabled(),
     paymentConfig: getListingFeeConfig(),
   });
 });
@@ -534,10 +536,13 @@ router.get('/settings', requireAdmin, (_req, res) => {
 router.patch('/settings', requireAdmin, (req: AuthedRequest, res) => {
   const body = req.body || {};
   const hasChatbotUpdate = typeof body.chatbotEnabled === 'boolean';
+  const hasRosesUpdate = typeof body.fallingRosesEnabled === 'boolean';
   const hasFeeUpdate = body.listingFeeInr !== undefined || typeof body.paymentInstructions === 'string';
 
-  if (!hasChatbotUpdate && !hasFeeUpdate) {
-    return res.status(400).json({ error: 'Provide chatbotEnabled or listingFeeInr setting to update.' });
+  if (!hasChatbotUpdate && !hasRosesUpdate && !hasFeeUpdate) {
+    return res
+      .status(400)
+      .json({ error: 'Provide chatbotEnabled, fallingRosesEnabled, or listingFeeInr setting to update.' });
   }
 
   let enabled = isChatbotEnabled();
@@ -549,6 +554,18 @@ router.patch('/settings', requireAdmin, (req: AuthedRequest, res) => {
       'SETTING',
       'chatbot_enabled',
       enabled ? 'Turned ON homepage AI chatbot' : 'Turned OFF homepage AI chatbot'
+    );
+  }
+
+  let rosesEnabled = isFallingRosesEnabled();
+  if (hasRosesUpdate) {
+    rosesEnabled = setFallingRosesEnabled(body.fallingRosesEnabled);
+    logAdminAction(
+      req.user!.id,
+      'TOGGLE_FALLING_ROSES',
+      'SETTING',
+      'falling_roses_enabled',
+      rosesEnabled ? 'Turned ON homepage falling roses' : 'Turned OFF homepage falling roses'
     );
   }
 
@@ -570,7 +587,7 @@ router.patch('/settings', requireAdmin, (req: AuthedRequest, res) => {
     logAdminAction(req.user!.id, 'UPDATE_LISTING_FEE', 'SETTING', 'listing_fee_inr', direction);
   }
 
-  res.json({ chatbotEnabled: enabled, paymentConfig });
+  res.json({ chatbotEnabled: enabled, fallingRosesEnabled: rosesEnabled, paymentConfig });
 });
 
 export default router;

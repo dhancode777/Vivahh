@@ -269,3 +269,21 @@ test('scrollHelpers controls back-to-top visibility and falling rose petal pause
   assert.equal(isPageScrolled(-5), false);
   assert.equal(isPageScrolled(Number.NaN), false);
 });
+
+test('introConfig enforces 2 to 3 second total duration and respects reduced motion', async () => {
+  const {
+    INTRO_DISPLAY_DURATION_MS,
+    INTRO_EXIT_DURATION_MS,
+    getIntroTotalDurationMs,
+    shouldShowIntro,
+  } = await import('./introConfig');
+
+  assert.ok(INTRO_DISPLAY_DURATION_MS >= 1800 && INTRO_DISPLAY_DURATION_MS <= 2600);
+  assert.ok(INTRO_EXIT_DURATION_MS >= 300 && INTRO_EXIT_DURATION_MS <= 800);
+  const total = getIntroTotalDurationMs();
+  assert.ok(total >= 2000 && total <= 3000, `Expected 2-3s total intro duration, got ${total}ms`);
+
+  assert.equal(shouldShowIntro(false), true);
+  assert.equal(shouldShowIntro(true), false);
+});
+

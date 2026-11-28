@@ -5,6 +5,7 @@ import { DEFAULT_HOMEPAGE_CONTENT } from '../seed';
 import { rateLimit } from '../auth';
 import { isChatbotEnabled } from './chat';
 import { getListingFeeConfig } from '../services/paymentSettings';
+import { isFallingRosesEnabled } from '../services/siteSettings';
 
 const router = express.Router();
 
@@ -66,6 +67,7 @@ router.get('/homepage', (_req, res) => {
     recentlyJoined,
     stories,
     chatbotEnabled: isChatbotEnabled(),
+    fallingRosesEnabled: isFallingRosesEnabled(),
     paymentConfig: getListingFeeConfig(),
   });
 });

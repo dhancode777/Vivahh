@@ -55,6 +55,7 @@ export function LandingPage({
   const [recentlyJoined, setRecentlyJoined] = useState<BiodataProfile[]>([]);
   const [stories, setStories] = useState<SuccessStory[]>([]);
   const [chatbotEnabled, setChatbotEnabled] = useState(false);
+  const [fallingRosesEnabled, setFallingRosesEnabled] = useState(false);
   const [openFaq, setOpenFaq] = useState<number | null>(0);
 
   // Contact form
@@ -73,6 +74,7 @@ export function LandingPage({
       recentlyJoined: BiodataProfile[];
       stories: SuccessStory[];
       chatbotEnabled?: boolean;
+      fallingRosesEnabled?: boolean;
     }>('/api/public/homepage')
       .then((res) => {
         if (!active) return;
@@ -82,6 +84,7 @@ export function LandingPage({
         setRecentlyJoined(res.recentlyJoined);
         setStories(res.stories);
         setChatbotEnabled(Boolean(res.chatbotEnabled));
+        setFallingRosesEnabled(res.fallingRosesEnabled !== false);
       })
       .catch(() => {
         showToast('Unable to load curated homepage profiles.', 'error');
@@ -187,7 +190,7 @@ export function LandingPage({
 
   return (
     <div ref={heroSectionRef} className="overflow-x-hidden">
-      <FallingRosePetals />
+      {fallingRosesEnabled && <FallingRosePetals />}
       {/* 1. IMMERSIVE HERO WITH EDITORIAL PHOTOGRAPHY */}
       <section className="relative min-h-[88vh] flex items-center bg-[#231419] text-[#FAF8F4] overflow-hidden">
         <img

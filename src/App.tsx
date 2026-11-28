@@ -7,6 +7,8 @@ import { ToastProvider, useToast } from './context/ToastContext';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
 import { BackToTopButton } from './components/common/BackToTopButton';
+import { MatrimonialIntro } from './components/common/MatrimonialIntro';
+import { shouldShowIntro } from './utils/introConfig';
 import { LandingPage } from './pages/LandingPage';
 import { DiscoveryPage } from './pages/DiscoveryPage';
 import { ProfileDetailPage } from './pages/ProfileDetailPage';
@@ -27,6 +29,11 @@ function AppShell() {
   );
   const [shortlistedIds, setShortlistedIds] = useState<number[]>([]);
   const [sentInterestProfileIds, setSentInterestProfileIds] = useState<number[]>([]);
+  const [introDone, setIntroDone] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return true;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches ?? false;
+    return !shouldShowIntro(reduced);
+  });
 
   const lenisRef = useRef<Lenis | null>(null);
 
@@ -231,6 +238,7 @@ function AppShell() {
 
   return (
     <div className="min-h-screen flex flex-col bg-[#FAF8F4] text-[#252525]">
+      {!introDone && <MatrimonialIntro onComplete={() => setIntroDone(true)} />}
       <Navbar currentPath={currentPath} onNavigate={navigate} />
       <main className="flex-1">
         <AnimatePresence mode="wait">
