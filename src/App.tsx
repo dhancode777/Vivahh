@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Lenis from 'lenis';
 import { AnimatePresence, motion } from 'motion/react';
 import { AuthProvider, useAuth } from './context/AuthContext';
@@ -6,6 +6,7 @@ import { LanguageProvider } from './context/LanguageContext';
 import { ToastProvider, useToast } from './context/ToastContext';
 import { Navbar } from './components/layout/Navbar';
 import { Footer } from './components/layout/Footer';
+import { BackToTopButton } from './components/common/BackToTopButton';
 import { LandingPage } from './pages/LandingPage';
 import { DiscoveryPage } from './pages/DiscoveryPage';
 import { ProfileDetailPage } from './pages/ProfileDetailPage';
@@ -27,6 +28,8 @@ function AppShell() {
   const [shortlistedIds, setShortlistedIds] = useState<number[]>([]);
   const [sentInterestProfileIds, setSentInterestProfileIds] = useState<number[]>([]);
 
+  const lenisRef = useRef<Lenis | null>(null);
+
   // Smooth Lenis scrolling
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -34,6 +37,7 @@ function AppShell() {
       duration: 1.05,
       smoothWheel: true,
     });
+    lenisRef.current = lenis;
     let rafId = 0;
     function raf(time: number) {
       lenis.raf(time);
@@ -43,6 +47,7 @@ function AppShell() {
     return () => {
       cancelAnimationFrame(rafId);
       lenis.destroy();
+      lenisRef.current = null;
     };
   }, []);
 
@@ -88,7 +93,17 @@ function AppShell() {
       window.history.pushState({}, '', path);
     }
     setCurrentPath(path);
+    lenisRef.current?.scrollTo(0, { immediate: true });
     window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  const scrollToTop = useCallback(() => {
+    const prefersReduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (lenisRef.current && !prefersReduced) {
+      lenisRef.current.scrollTo(0, { duration: 0.85 });
+      return;
+    }
+    window.scrollTo({ top: 0, behavior: prefersReduced ? 'auto' : 'smooth' });
   }, []);
 
   const handleToggleShortlist = async (profileId: number) => {
@@ -231,6 +246,7 @@ function AppShell() {
         </AnimatePresence>
       </main>
       <Footer onNavigate={navigate} />
+      <BackToTopButton onScrollToTop={scrollToTop} />
     </div>
   );
 }

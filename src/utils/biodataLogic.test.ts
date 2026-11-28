@@ -223,4 +223,49 @@ test('paymentHelpers validates listing fee, step adjustments, and Step 8 gating'
   assert.equal(requiresStep8Payment(0, 'UNPAID'), false);
 });
 
+test('generateRosePetals produces smooth, bounded, staggered rose petals and leaves', async () => {
+  const { generateRosePetals } = await import('./petalConfig');
+  const petals = generateRosePetals(24);
+  assert.equal(petals.length, 24);
 
+  const leafCount = petals.filter(
+    (p) => p.variant === 'rose-leaf' || p.variant === 'rose-leaf-curled'
+  ).length;
+  const hasSerratedLeaf = petals.some((p) => p.variant === 'rose-leaf');
+  const hasCurledLeaf = petals.some((p) => p.variant === 'rose-leaf-curled');
+  const hasPetal = petals.some(
+    (p) => p.variant !== 'rose-leaf' && p.variant !== 'rose-leaf-curled'
+  );
+  assert.ok(leafCount >= 6);
+  assert.equal(hasSerratedLeaf, true);
+  assert.equal(hasCurledLeaf, true);
+  assert.equal(hasPetal, true);
+
+  for (const p of petals) {
+    assert.ok(p.leftPercent >= 1 && p.leftPercent <= 97);
+    assert.ok(p.fallDurationSec >= 10 && p.fallDurationSec <= 18);
+    assert.ok(p.delaySec <= 0 && p.delaySec >= -p.fallDurationSec);
+    assert.ok(p.opacity > 0.4 && p.opacity <= 0.92);
+    assert.ok(p.baseColor.startsWith('#'));
+  }
+});
+
+test('scrollHelpers controls back-to-top visibility and falling rose petal pause/resume', async () => {
+  const { SCROLL_TOP_THRESHOLD_PX, isPageScrolled, shouldRosesFall } = await import('./scrollHelpers');
+  assert.equal(SCROLL_TOP_THRESHOLD_PX, 16);
+
+  assert.equal(isPageScrolled(0), false);
+  assert.equal(shouldRosesFall(0), true);
+
+  assert.equal(isPageScrolled(16), false);
+  assert.equal(shouldRosesFall(16), true);
+
+  assert.equal(isPageScrolled(17), true);
+  assert.equal(shouldRosesFall(17), false);
+
+  assert.equal(isPageScrolled(480), true);
+  assert.equal(shouldRosesFall(480), false);
+
+  assert.equal(isPageScrolled(-5), false);
+  assert.equal(isPageScrolled(Number.NaN), false);
+});

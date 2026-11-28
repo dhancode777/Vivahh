@@ -56,3 +56,90 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #C5A46D;
 }
+
+/* Smooth GPU-composited falling rose petals from the sky (homepage only) */
+.rose-petal-layer {
+  z-index: 30;
+  perspective: 720px;
+  opacity: 1;
+  transition: opacity 280ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.rose-petal-layer--paused {
+  opacity: 0;
+}
+
+.rose-petal-layer--paused .rose-petal-fall,
+.rose-petal-layer--paused .rose-petal-sway,
+.rose-petal-layer--paused .rose-petal-flutter {
+  animation-play-state: paused;
+}
+
+.rose-petal-fall {
+  position: absolute;
+  top: -8vh;
+  will-change: transform, opacity;
+  animation-name: vivahPetalFall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+.rose-petal-sway {
+  will-change: transform;
+  animation-name: vivahPetalSway;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.rose-petal-flutter {
+  will-change: transform;
+  filter: drop-shadow(0 3px 5px rgba(22, 8, 12, 0.24));
+  animation-name: vivahPetalFlutter;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+
+@keyframes vivahPetalFall {
+  0% {
+    transform: translate3d(0, 0, 0);
+    opacity: 0;
+  }
+  8% {
+    opacity: var(--petal-opacity, 0.72);
+  }
+  86% {
+    opacity: var(--petal-opacity, 0.72);
+  }
+  100% {
+    transform: translate3d(0, 118vh, 0);
+    opacity: 0;
+  }
+}
+
+@keyframes vivahPetalSway {
+  0% {
+    transform: translate3d(calc(var(--petal-sway, 42px) * -0.5), 0, 0);
+  }
+  100% {
+    transform: translate3d(calc(var(--petal-sway, 42px) * 0.5), 0, 0);
+  }
+}
+
+@keyframes vivahPetalFlutter {
+  0% {
+    transform: rotate(var(--petal-rot, 0deg)) rotate3d(var(--petal-tx, 0.7), var(--petal-ty, 0.5), 0.2, -26deg) scale(0.96);
+  }
+  50% {
+    transform: rotate(calc(var(--petal-rot, 0deg) + 28deg)) rotate3d(var(--petal-tx, 0.7), var(--petal-ty, 0.5), 0.3, 18deg) scale(1.02);
+  }
+  100% {
+    transform: rotate(calc(var(--petal-rot, 0deg) + 56deg)) rotate3d(var(--petal-tx, 0.7), var(--petal-ty, 0.5), 0.2, 42deg) scale(0.94);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rose-petal-layer {
+    display: none;
+  }
+}

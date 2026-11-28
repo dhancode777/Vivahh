@@ -2,8 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { ArrowRight, ChevronDown, MapPin, ShieldCheck, Sparkles, Check } from 'lucide-react';
-import { HeroCanvas } from '../components/three/HeroCanvas';
 import { MagneticButton } from '../components/effects/MagneticButton';
+import { FallingRosePetals } from '../components/effects/FallingRosePetals';
 import { ProfileCard } from '../components/common/ProfileCard';
 import { HomepageChatbot } from '../components/common/HomepageChatbot';
 import { Button, Input, Textarea } from '../components/ui/Primitives';
@@ -187,18 +187,17 @@ export function LandingPage({
 
   return (
     <div ref={heroSectionRef} className="overflow-x-hidden">
-      {/* 1. IMMERSIVE HERO WITH THREE.JS + EDITORIAL PHOTOGRAPHY */}
+      <FallingRosePetals />
+      {/* 1. IMMERSIVE HERO WITH EDITORIAL PHOTOGRAPHY */}
       <section className="relative min-h-[88vh] flex items-center bg-[#231419] text-[#FAF8F4] overflow-hidden">
         <img
           ref={heroPhotoRef}
           src={heroImage}
           alt="Bride and groom in heritage courtyard"
           referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover opacity-55 scale-105"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-85 scale-105"
         />
-        <div className="absolute inset-0 bg-gradient-to-r from-[#1E0D12]/90 via-[#1E0D12]/60 to-[#1E0D12]/20 pointer-events-none z-[5]" />
-
-        <HeroCanvas />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#1E0D12]/85 via-[#1E0D12]/38 to-transparent pointer-events-none z-[5]" />
 
         <div className="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 w-full">
           <div className="max-w-2xl space-y-6">

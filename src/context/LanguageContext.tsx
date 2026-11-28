@@ -573,6 +573,7 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     'chat.clear': 'Clear conversation',
     'chat.close': 'Close assistant',
     'chat.errorGeneric': 'Unable to reply right now. Please try again.',
+    'common.backToTop': 'Back to Top',
   },
   mr: {
     'brand.name': 'विवाह',
@@ -1127,6 +1128,7 @@ const TRANSLATIONS: Record<Language, Record<string, string>> = {
     'chat.clear': 'संभाषण साफ करा',
     'chat.close': 'मदतनीस बंद करा',
     'chat.errorGeneric': 'सध्या उत्तर देता येत नाही. कृपया पुन्हा प्रयत्न करा.',
+    'common.backToTop': 'वर जा',
   },
 };
 
